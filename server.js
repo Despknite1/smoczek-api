@@ -241,12 +241,23 @@ route('POST', '/admin/requests/:id', async (req, m) => {
 });
 route('GET', '/admin/users', async (req) => {
   await admin(req);
-  const r = await q(`select u.id, u.nick, u.email, u.avatar, u.glow, u.created_at, u.last_seen, p.earned, p.balance, p.level, p.topics_done, p.words, p.streak, p.babies,
+  const r = await q(`select u.id, u.nick, u.email, u.is_admin, u.avatar, u.glow, u.created_at, u.last_seen, p.earned, p.balance, p.level, p.topics_done, p.words, p.streak, p.babies,
      coalesce((select sum(seconds) from smoczek.activity a where a.user_id=u.id),0)::int as seconds,
      coalesce((select json_object_agg(section, s) from (select section, sum(seconds)::int s from smoczek.activity a where a.user_id=u.id group by section) z), '{}'::json) as sections,
      (select count(distinct day) from smoczek.activity a where a.user_id=u.id)::int as active_days
      from smoczek.users u join smoczek.progress p on p.user_id=u.id order by u.last_seen desc nulls last`);
   return { users: r.rows };
+});
+route('POST', '/admin/users/:id/delete', async (req, m) => {
+  const a = await admin(req); const b = await body(req); const id = Number(m.id) || 0;
+  const r = await q('select id, nick, is_admin from smoczek.users where id=$1', [id]);
+  if (!r.rowCount) fail(404, 'Гравця не знайдено');
+  const u = r.rows[0];
+  if (u.is_admin || u.id === a.id) fail(400, 'Адміністратора видалити не можна');
+  if (String(b.confirm || '') !== u.nick) fail(400, 'Підтверди нік гравця');
+  await q('delete from smoczek.users where id=$1', [id]);
+  console.log('admin', a.id, 'deleted user', id);
+  return { ok: true };
 });
 route('GET', '/admin/users/:id/events', async (req, m) => {
   await admin(req);
