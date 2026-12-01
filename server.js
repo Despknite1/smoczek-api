@@ -89,8 +89,10 @@ function statsFrom(d) {
   const topics = d?.progress?.topics || {};
   const done = Object.values(topics).filter(t => t && t.completedAt).length;
   const days = new Set(Array.isArray(d?.activity?.lessonDays) ? d.activity.lessonDays : []);
+  // client days are local dates (Europe etc.): accept "tomorrow" in UTC terms, then walk back
   let streak = 0; const dt = new Date(); const fmt = x => x.toISOString().slice(0, 10);
-  if (!days.has(fmt(dt))) dt.setUTCDate(dt.getUTCDate() - 1);
+  dt.setUTCDate(dt.getUTCDate() + 1);
+  for (let k = 0; k < 2 && !days.has(fmt(dt)); k++) dt.setUTCDate(dt.getUTCDate() - 1);
   while (days.has(fmt(dt))) { streak++; dt.setUTCDate(dt.getUTCDate() - 1); }
   const int = v => Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
   return { earned: int(d?.earned), balance: int(d?.points), level: String(d?.user?.level || 'A1').slice(0, 3), topics_done: done,
@@ -249,7 +251,7 @@ route('GET', '/admin/users', async (req) => {
 route('GET', '/admin/users/:id/events', async (req, m) => {
   await admin(req);
   const r = await q('select at, type, detail from smoczek.events where user_id=$1 order by at desc limit 100', [Number(m.id) || 0]);
-  const d = await q('select day, section, seconds from smoczek.activity where user_id=$1 order by day desc limit 100', [Number(m.id) || 0]);
+  const d = await q("select to_char(day,'YYYY-MM-DD') as day, section, seconds from smoczek.activity where user_id=$1 order by day desc limit 100", [Number(m.id) || 0]);
   return { events: r.rows, days: d.rows };
 });
 
